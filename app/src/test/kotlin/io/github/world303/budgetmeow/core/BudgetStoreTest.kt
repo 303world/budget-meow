@@ -13,6 +13,7 @@ import io.github.world303.budgetmeow.core.repo.BudgetRepository
 import io.github.world303.budgetmeow.core.store.BudgetStore
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -94,22 +95,35 @@ class BudgetStoreTest {
     }
 
     @Test
-    fun `初始化预算会带上月结转与预支`() = runTest {
+    fun `换月自动沿用上月预算并带上结转与预支`() = runTest {
         val repo = FakeRepository().apply { data = preloaded() }
+        val store = BudgetStore(repo, "p1")
+        store.load()
+
+        val state = store.state.value
+        // 换月不再要求手动重设：直接按上月的初始预算开账
+        assertFalse(state.needsInit)
+        assertNotNull(state.summary)
+        assertEquals(2000.0, state.initialBudget, 1e-9)
+        // 2000 + 100 - 20
+        assertEquals(2080.0, state.balance, 1e-9)
+        assertEquals(3, state.visibleRecords.size)
+        assertTrue(state.visibleRecords.any { it.data.note.contains("沿用上月") })
+        assertTrue(state.visibleRecords.any { it.data.type == RecordType.CarryoverIncome })
+        assertTrue(state.visibleRecords.any { it.data.type == RecordType.AdvanceDeduct })
+    }
+
+    @Test
+    fun `首次使用仍然需要手动初始化`() = runTest {
+        val repo = FakeRepository()
         val store = BudgetStore(repo, "p1")
         store.load()
         assertTrue(store.state.value.needsInit)
 
         store.setInitialBudget(3000.0)
 
-        val state = store.state.value
-        assertNotNull(state.summary)
-        // 3000 + 100 - 20
-        assertEquals(3080.0, state.balance, 1e-9)
-        assertEquals(3000.0, state.initialBudget, 1e-9)
-        assertEquals(3, state.visibleRecords.size)
-        assertTrue(state.visibleRecords.any { it.data.type == RecordType.CarryoverIncome })
-        assertTrue(state.visibleRecords.any { it.data.type == RecordType.AdvanceDeduct })
+        assertNotNull(store.state.value.summary)
+        assertEquals(3000.0, store.state.value.balance, 1e-9)
     }
 
     @Test
