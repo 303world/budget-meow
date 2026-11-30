@@ -46,11 +46,10 @@ data class BudgetUiState(
     val totalRecords: Int = 0,
     val hasMore: Boolean = false,
     val loadingMore: Boolean = false,
+    /** 本月还没建账，但上个月有账本 —— 可沿用上月预算自动开账 */
+    val canRollover: Boolean = false,
 ) {
     val needsInit: Boolean get() = !loading && summary == null
-
-    /** 本月还没建账，但上个月有账本 —— 可以沿用上月预算自动开账 */
-    val canRollover: Boolean = false
     val balance: Double get() = summary?.data?.currentBalance ?: 0.0
     val initialBudget: Double get() = summary?.data?.initialBudget ?: 0.0
     val savedAmount: Double get() = summary?.data?.savedAmount ?: 0.0

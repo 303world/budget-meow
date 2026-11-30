@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.world303.budgetmeow.core.model.formatMoney
+import io.github.world303.budgetmeow.ui.haptics.rememberHaptics
 import io.github.world303.budgetmeow.ui.theme.MeowPalette
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
