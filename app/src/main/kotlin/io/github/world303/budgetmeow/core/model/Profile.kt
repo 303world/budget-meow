@@ -59,6 +59,7 @@ data class MeowSettings(
     val fullScreen: Boolean = false,
     val autoCheckUpdate: Boolean = true,
     val updateSource: String = "mirror",
+    val hapticFeedback: Boolean = true,
 )
 
 data class Profile(
@@ -87,6 +88,7 @@ fun SettingsDto.toDomain(): MeowSettings = MeowSettings(
     fullScreen = fullScreen,
     autoCheckUpdate = autoCheckUpdate,
     updateSource = updateSource,
+    hapticFeedback = hapticFeedback,
 )
 
 fun MeowSettings.toDto(): SettingsDto = SettingsDto(
@@ -107,6 +109,7 @@ fun MeowSettings.toDto(): SettingsDto = SettingsDto(
     fullScreen = fullScreen,
     autoCheckUpdate = autoCheckUpdate,
     updateSource = updateSource,
+    hapticFeedback = hapticFeedback,
 )
 
 fun ProfileDto.toDomain(): Profile = Profile(

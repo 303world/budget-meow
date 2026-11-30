@@ -105,6 +105,7 @@ data class SettingsDto(
     val fullScreen: Boolean = false,
     val autoCheckUpdate: Boolean = true,
     val updateSource: String = "mirror",
+    val hapticFeedback: Boolean = true,
 )
 
 @Serializable

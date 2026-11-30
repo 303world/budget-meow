@@ -57,6 +57,7 @@ import io.github.world303.budgetmeow.ui.component.InputDialog
 import io.github.world303.budgetmeow.ui.component.MeowToast
 import io.github.world303.budgetmeow.ui.component.MeowToastHost
 import io.github.world303.budgetmeow.ui.component.UpdateDialog
+import io.github.world303.budgetmeow.ui.haptics.LocalHapticsEnabled
 import io.github.world303.budgetmeow.ui.theme.LocalMeowBackdrop
 import io.github.world303.budgetmeow.ui.theme.LocalMeowPageBackdrop
 import io.github.world303.budgetmeow.ui.theme.MeowTheme
@@ -284,6 +285,7 @@ fun MeowApp(container: AppContainer, activity: androidx.activity.ComponentActivi
     CompositionLocalProvider(
         LocalMeowBackdrop provides backdrop,
         LocalMeowPageBackdrop provides pageBackdrop,
+        LocalHapticsEnabled provides profile.settings.hapticFeedback,
     ) {
     MeowTheme(settings = profile.settings, darkOverride = darkOverride) {
         if (!consentAccepted) {

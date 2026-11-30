@@ -187,11 +187,16 @@ fun MeowSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val haptics = rememberHaptics()
+    val toggle: (Boolean) -> Unit = { next ->
+        haptics.toggle(next)
+        onCheckedChange(next)
+    }
     MeowRow(
         title = title,
         summary = summary,
-        onClick = { onCheckedChange(!checked) },
-        trailing = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+        onClick = { toggle(!checked) },
+        trailing = { Switch(checked = checked, onCheckedChange = toggle) },
     )
 }
 

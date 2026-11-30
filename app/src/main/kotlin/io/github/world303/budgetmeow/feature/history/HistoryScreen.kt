@@ -41,6 +41,7 @@ import io.github.world303.budgetmeow.ui.component.MeowDivider
 import io.github.world303.budgetmeow.ui.component.MeowPage
 import io.github.world303.budgetmeow.ui.component.MeowRow
 import io.github.world303.budgetmeow.ui.component.MeowToast
+import io.github.world303.budgetmeow.ui.haptics.rememberHaptics
 import io.github.world303.budgetmeow.ui.component.MoneyText
 import io.github.world303.budgetmeow.ui.theme.MeowPalette
 import kotlinx.coroutines.launch
@@ -180,6 +181,7 @@ fun HistoryScreen(
     onOpenStats: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     val currentMonth = store.month
     var month by remember { mutableStateOf(currentMonth) }
     var records by remember { mutableStateOf<List<BudgetRecord>>(emptyList()) }
@@ -315,10 +317,12 @@ fun HistoryScreen(
                                         selected + record.id
                                     }
                                 } else {
+                                    haptics.tick()
                                     actionRecord = record
                                 }
                             },
                             onLongClick = {
+                                haptics.longPress()
                                 selecting = true
                                 selected = selected + record.id
                             },

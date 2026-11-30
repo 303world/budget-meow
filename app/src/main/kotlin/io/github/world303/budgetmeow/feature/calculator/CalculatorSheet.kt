@@ -60,6 +60,7 @@ import io.github.world303.budgetmeow.core.model.RecordType
 import io.github.world303.budgetmeow.core.model.formatMoney
 import io.github.world303.budgetmeow.core.model.round2
 import io.github.world303.budgetmeow.ui.component.ConfirmDialog
+import io.github.world303.budgetmeow.ui.haptics.rememberHaptics
 import io.github.world303.budgetmeow.ui.theme.MeowPalette
 import io.github.world303.budgetmeow.ui.theme.MeowGlassTone
 import io.github.world303.budgetmeow.ui.theme.meowGlassSurface
@@ -110,6 +111,8 @@ fun CalculatorSheet(
             else -> null
         }
     }
+
+    val haptics = rememberHaptics()
 
     val previewValue = state.preview
     val previewText = when {
@@ -176,6 +179,7 @@ fun CalculatorSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
             KeypadGrid { key ->
+                haptics.key()
                 state = CalculatorEngine.onKey(state, key)
                 error = null
             }
@@ -196,9 +200,11 @@ fun CalculatorSheet(
                 onClick = {
                     val problem = validate()
                     if (problem != null) {
+                        haptics.reject()
                         error = problem
                         return@Button
                     }
+                    haptics.confirm()
                     val amount = state.preview!!.round2()
                     val message = ConfirmRules.message(
                         type = type,

@@ -240,6 +240,14 @@ fun SettingsScreen(
                 MeowDivider()
 
                 MeowSwitchRow(
+                    title = "触感反馈",
+                    summary = "按键、切换、长按与确认时轻微震动",
+                    checked = settings.hapticFeedback,
+                    onCheckedChange = { checked -> onUpdateSettings { it.copy(hapticFeedback = checked) } },
+                )
+                MeowDivider()
+
+                MeowSwitchRow(
                     title = "粗体字",
                     checked = settings.boldText,
                     onCheckedChange = { checked -> onUpdateSettings { it.copy(boldText = checked) } },

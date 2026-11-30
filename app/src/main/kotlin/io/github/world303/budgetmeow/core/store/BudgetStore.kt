@@ -48,6 +48,9 @@ data class BudgetUiState(
     val loadingMore: Boolean = false,
 ) {
     val needsInit: Boolean get() = !loading && summary == null
+
+    /** 本月还没建账，但上个月有账本 —— 可以沿用上月预算自动开账 */
+    val canRollover: Boolean = false
     val balance: Double get() = summary?.data?.currentBalance ?: 0.0
     val initialBudget: Double get() = summary?.data?.initialBudget ?: 0.0
     val savedAmount: Double get() = summary?.data?.savedAmount ?: 0.0
@@ -94,12 +97,22 @@ class BudgetStore(
         _state.value = _state.value.copy(loading = true)
         dataset = repository.load(profileId)
         loadedPages = 1
+        autoRolloverIfNeeded()
         publishRecords()
     }
 
     suspend fun reload() = mutex.withLock {
         dataset = repository.load(profileId)
+        autoRolloverIfNeeded()
         publishRecords()
+    }
+
+    /** 换月且未建账时，自动沿用上月预算（调用方已持锁） */
+    private suspend fun autoRolloverIfNeeded() {
+        if (dataset.summaryOf(currentMonth) != null) return
+        val last = dataset.summaryOf(MonthKey.previous(currentMonth))?.data ?: return
+        if (last.initialBudget <= 0 || last.initialBudget > MAX_MONTHLY_BUDGET) return
+        createMonthBudget(last.initialBudget, auto = true)
     }
 
     suspend fun loadMore() {
@@ -115,7 +128,9 @@ class BudgetStore(
         val summary = dataset.summaryOf(currentMonth)
         val all = dataset.recordsOf(currentMonth)
         val visible = all.take(loadedPages * PAGE_SIZE)
+        val lastMonthExists = dataset.summaryOf(MonthKey.previous(currentMonth)) != null
         _state.value = _state.value.copy(
+            canRollover = summary == null && lastMonthExists,
             loading = false,
             loadingMore = false,
             month = currentMonth,
@@ -135,17 +150,35 @@ class BudgetStore(
     // ---------------------------------------------------------------- 初始化预算
 
     suspend fun setInitialBudget(amount: Double) = mutex.withLock {
-        if (amount <= 0) {
-            message("预算金额必须大于 0", MessageKind.Warning)
-            return@withLock
-        }
-        if (amount > MAX_MONTHLY_BUDGET) {
-            message(BUDGET_LIMIT_JOKE, MessageKind.Warning)
-            return@withLock
-        }
         if (dataset.summaryOf(currentMonth) != null) {
             message("本月预算已初始化", MessageKind.Info)
             return@withLock
+        }
+        createMonthBudget(amount, auto = false)
+    }
+
+    /**
+     * 换月沿用上月预算。
+     *
+     * 原先每到新月份都要手动再设一次预算，其实金额通常和上月一致（生活费固定），
+     * 多这一步只会让人放弃记账。现在没建账时直接用上月的「初始预算」开账，
+     * 结转与预支照旧带过来；想改就去「设置 → 修改本月预算」。
+     */
+    suspend fun rolloverFromLastMonth() = mutex.withLock {
+        if (dataset.summaryOf(currentMonth) != null) return@withLock
+        val last = dataset.summaryOf(MonthKey.previous(currentMonth))?.data ?: return@withLock
+        createMonthBudget(last.initialBudget, auto = true)
+    }
+
+    /** 调用方必须已持锁 */
+    private suspend fun createMonthBudget(amount: Double, auto: Boolean) {
+        if (amount <= 0) {
+            message("预算金额必须大于 0", MessageKind.Warning)
+            return
+        }
+        if (amount > MAX_MONTHLY_BUDGET) {
+            message(BUDGET_LIMIT_JOKE, MessageKind.Warning)
+            return
         }
         val lastMonth = MonthKey.previous(currentMonth)
         val last = dataset.summaryOf(lastMonth)?.data
@@ -164,9 +197,8 @@ class BudgetStore(
                 lastUpdatedAt = now,
             ),
         )
-        val newRecords = mutableListOf(
-            newRecord(RecordType.Init, amount, "初始预算", now),
-        )
+        val note = if (auto) "初始预算（沿用上月）" else "初始预算"
+        val newRecords = mutableListOf(newRecord(RecordType.Init, amount, note, now))
         if (carryOver > 0) newRecords += newRecord(RecordType.CarryoverIncome, carryOver, "上月结转", now)
         if (advance > 0) newRecords += newRecord(RecordType.AdvanceDeduct, -advance, "上月预支扣除", now)
 
@@ -175,6 +207,9 @@ class BudgetStore(
             records = dataset.records + newRecords,
         )
         persist()
+        if (auto) {
+            message("新的一月，已沿用上月预算 ¥${amount.format2()}", MessageKind.Success)
+        }
     }
 
     // ---------------------------------------------------------------- 记账

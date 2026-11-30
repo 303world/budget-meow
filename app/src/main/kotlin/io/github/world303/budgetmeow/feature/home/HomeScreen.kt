@@ -52,6 +52,7 @@ import io.github.world303.budgetmeow.ui.component.ConfirmDialog
 import io.github.world303.budgetmeow.ui.component.InputDialog
 import io.github.world303.budgetmeow.ui.component.MeowToast
 import io.github.world303.budgetmeow.ui.component.MeowDivider
+import io.github.world303.budgetmeow.ui.haptics.rememberHaptics
 import io.github.world303.budgetmeow.ui.component.MeowRow
 import io.github.world303.budgetmeow.ui.theme.LocalMeowBackdrop
 import io.github.world303.budgetmeow.ui.theme.MeowPalette
@@ -128,6 +129,7 @@ fun HomeScreen(
         if (state.activeTrip == null) isTripMode = false
     }
 
+    val haptics = rememberHaptics()
     val wallpaperTone = rememberWallpaperTone(settings.wallpaperPath)
     val onWallpaper = wallpaperTone != null
     val lightWallpaper = (wallpaperTone ?: 0f) > 0.55f
@@ -207,6 +209,7 @@ fun HomeScreen(
                     text = if (isTripMode) tripName else headerText,
                     showChevron = state.activeTrip != null,
                     glass = glass,
+                    haptics = haptics,
                     onClick = {
                         if (state.activeTrip != null) showTripSwitch = true
                     },
@@ -507,6 +510,7 @@ private fun HeaderPill(
     text: String,
     showChevron: Boolean,
     glass: Boolean,
+    haptics: io.github.world303.budgetmeow.ui.haptics.MeowHaptics,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -515,8 +519,14 @@ private fun HeaderPill(
             .meowGlassSurface(RoundedCornerShape(22.dp), enabled = glass)
             .pointerInput(text) {
                 detectTapGestures(
-                    onTap = { onClick() },
-                    onLongPress = { onLongClick() },
+                    onTap = {
+                        haptics.tick()
+                        onClick()
+                    },
+                    onLongPress = {
+                        haptics.longPress()
+                        onLongClick()
+                    },
                 )
             },
     ) {
@@ -577,10 +587,14 @@ private fun QuickAction(
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     Box(
         modifier = modifier
             .meowGlassSurface(RoundedCornerShape(18.dp), enabled = glass)
-            .clickable(onClick = onClick),
+            .clickable {
+                haptics.tick()
+                onClick()
+            },
     ) {
         Column(
             modifier = Modifier
