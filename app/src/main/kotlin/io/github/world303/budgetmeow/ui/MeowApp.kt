@@ -63,6 +63,7 @@ import io.github.world303.budgetmeow.ui.theme.LocalMeowPageBackdrop
 import io.github.world303.budgetmeow.ui.theme.MeowTheme
 import io.github.world303.budgetmeow.ui.theme.isScheduledDarkNow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,6 +138,7 @@ fun MeowApp(container: AppContainer, activity: androidx.activity.ComponentActivi
     val installer = remember { UpdateInstaller(context) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateProgress by remember { mutableIntStateOf(-1) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
 
     val checkUpdate: (Boolean) -> Unit = { silent ->
         val source = UpdateSource.fromWire(profile.settings.updateSource)
@@ -484,39 +486,53 @@ fun MeowApp(container: AppContainer, activity: androidx.activity.ComponentActivi
 
                 val pending = updateInfo
                 if (pending != null) {
+                    val resetDownload = {
+                        downloadJob?.cancel()
+                        downloadJob = null
+                        updateProgress = -1
+                    }
                     UpdateDialog(
                         info = pending,
                         currentVersion = APP_VERSION,
                         progress = updateProgress,
                         onDismiss = {
-                            if (updateProgress < 0) {
-                                updateInfo = null
-                                updateProgress = -1
-                            }
+                            resetDownload()
+                            updateInfo = null
+                        },
+                        onCancelDownload = {
+                            resetDownload()
+                            MeowToast.show("已取消更新")
                         },
                         onUpdate = {
                             if (!installer.canInstallPackages()) {
                                 installer.openInstallPermission()
                                 MeowToast.warning("请允许「安装未知应用」后再点更新")
-                            } else {
-                                scope.launch {
-                                    updateProgress = 0
-                                    installer.download(pending) { percent -> updateProgress = percent }
-                                        .onSuccess { file ->
-                                            installer.install(file)
-                                                .onSuccess {
-                                                    updateInfo = null
-                                                    updateProgress = -1
-                                                }
-                                                .onFailure {
-                                                    updateProgress = -1
-                                                    MeowToast.error("安装失败：${it.message}")
-                                                }
-                                        }
-                                        .onFailure {
-                                            updateProgress = -1
-                                            MeowToast.error(it.message ?: "下载失败")
-                                        }
+                            } else if (downloadJob?.isActive != true) {
+                                updateProgress = 0
+                                downloadJob = scope.launch {
+                                    try {
+                                        installer.download(pending) { percent -> updateProgress = percent }
+                                            .onSuccess { file ->
+                                                // 下载完立刻唤起系统安装器；失败也要把进度复位
+                                                installer.install(file)
+                                                    .onSuccess {
+                                                        updateInfo = null
+                                                        updateProgress = -1
+                                                    }
+                                                    .onFailure {
+                                                        updateProgress = -1
+                                                        MeowToast.error("无法打开安装器：${it.message}")
+                                                    }
+                                            }
+                                            .onFailure {
+                                                updateProgress = -1
+                                                MeowToast.error(it.message ?: "下载失败")
+                                            }
+                                    } finally {
+                                        // 被取消（退出/关弹窗）时也要清掉"下载中"状态，避免卡死
+                                        if (updateProgress in 0..99) updateProgress = -1
+                                        downloadJob = null
+                                    }
                                 }
                             }
                         },

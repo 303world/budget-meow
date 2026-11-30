@@ -27,14 +27,18 @@ fun UpdateDialog(
     currentVersion: String,
     progress: Int,
     onUpdate: () -> Unit,
+    onCancelDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val downloading = progress >= 0
+    val downloading = progress in 0..99
     OverlayDialog(
         show = true,
         title = "发现新版本 v${info.latestVersion}",
         summary = "当前 v$currentVersion → 最新 v${info.latestVersion}",
-        onDismissRequest = { if (!downloading) onDismiss() },
+        // 下载中也能关：关了等于取消，绝不把用户锁在这个弹窗里
+        onDismissRequest = {
+            if (downloading) onCancelDownload() else onDismiss()
+        },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (downloading) {
@@ -59,10 +63,9 @@ fun UpdateDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    text = "稍后",
-                    onClick = onDismiss,
+                    text = if (downloading) "取消下载" else "稍后",
+                    onClick = if (downloading) onCancelDownload else onDismiss,
                     modifier = Modifier.weight(1f),
-                    enabled = !downloading,
                 )
                 TextButton(
                     text = if (downloading) "下载中…" else "更新",

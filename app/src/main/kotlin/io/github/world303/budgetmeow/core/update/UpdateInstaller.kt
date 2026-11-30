@@ -1,25 +1,31 @@
 package io.github.world303.budgetmeow.core.update
 
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.coroutines.coroutineContext
 
 /**
- * 应用内更新：下载 APK 后用系统的 PackageInstaller 装上。
+ * 应用内更新：下载 APK 后交给系统安装器。
  *
- * 不引第三方更新库：这里只有「下载一个文件 + 交给系统安装」两件事，
- * 引库反而要多一份签名校验与权限申请的复杂度。
+ * 为什么不用 PackageInstaller：提交 session 之后系统多数情况下只发一条通知，
+ * 真正需要用户确认时靠 `STATUS_PENDING_USER_ACTION` 广播拉起安装界面，
+ * 而 Android 10+ 的后台启动限制经常把这一步挡掉——表现就是「下载完成后什么都没发生」。
+ * 改成 FileProvider + ACTION_VIEW 直接唤起系统安装界面，稳定得多。
  */
 class UpdateInstaller(private val context: Context) {
+
+    companion object {
+        private const val MIN_APK_BYTES = 100_000L
+    }
 
     fun canInstallPackages(): Boolean = context.packageManager.canRequestPackageInstalls()
 
@@ -35,12 +41,25 @@ class UpdateInstaller(private val context: Context) {
         }
     }
 
+    /** 清掉上次残留的安装包，避免 cache 里堆一堆 */
+    fun clearStaleDownloads() {
+        runCatching {
+            context.cacheDir.listFiles { file -> file.name.startsWith("meow-update-") }
+                ?.forEach { it.delete() }
+        }
+    }
+
+    /**
+     * 下载 APK。支持取消：协程被取消时抛 CancellationException，
+     * 调用方负责把进度状态复位——否则界面会永远停在「下载中」。
+     */
     suspend fun download(
         info: UpdateInfo,
         onProgress: (Int) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val url = info.apkUrl ?: error("发布页里没有 APK")
+            clearStaleDownloads()
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
@@ -58,6 +77,8 @@ class UpdateInstaller(private val context: Context) {
                         var written = 0L
                         var lastPercent = -1
                         while (true) {
+                            // 协程被取消（用户退出/点了取消）时立刻中断，别留下半个文件
+                            coroutineContext.ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             output.write(buffer, 0, read)
@@ -72,7 +93,10 @@ class UpdateInstaller(private val context: Context) {
                         }
                     }
                 }
-                if (target.length() < 100_000) error("下载的文件不完整")
+                if (target.length() < MIN_APK_BYTES) {
+                    target.delete()
+                    error("下载的文件不完整")
+                }
                 onProgress(100)
                 target
             } finally {
@@ -81,42 +105,18 @@ class UpdateInstaller(private val context: Context) {
         }
     }
 
-    /** 交给系统安装器；用户确认后覆盖安装（签名一致才能装） */
+    /** 用系统安装器打开这个 APK（用户确认后覆盖安装；签名一致才能装） */
     fun install(apk: File): Result<Unit> = runCatching {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(
-            PackageInstaller.SessionParams.MODE_FULL_INSTALL,
-        ).apply {
-            setAppPackageName(context.packageName)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apk,
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
-            session.openWrite("meow-update.apk", 0, apk.length()).use { output ->
-                apk.inputStream().use { input -> input.copyTo(output) }
-                session.fsync(output)
-            }
-            val callback = PendingIntent.getBroadcast(
-                context,
-                sessionId,
-                Intent(context, UpdateInstallReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            session.commit(callback.intentSender)
-        }
-    }
-}
-
-/**
- * 安装结果回执。系统安装界面由 PackageInstaller 自己弹出，
- * 这里只负责在「需要用户操作」时把系统的 Intent 拉起来，以及处理失败。
- */
-class UpdateInstallReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(confirm) }
-        }
+        context.startActivity(intent)
     }
 }

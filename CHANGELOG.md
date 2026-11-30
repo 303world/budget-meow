@@ -8,6 +8,13 @@
 
 - 计划：CSV 导出、更多统计维度、iOS（Compose Multiplatform 化）
 
+## [1.6.1] - 2026-11-30
+
+### 修复
+
+- **应用内更新下载完不弹安装界面**：原来用 `PackageInstaller` 提交 session，系统多半只发一条通知；真正要用户确认时靠 `STATUS_PENDING_USER_ACTION` 广播拉起界面，而 Android 10+ 的后台启动限制经常把这一步挡掉。改用 `FileProvider` + `ACTION_VIEW` 直接唤起系统安装器。
+- **下载途中退出会卡住整个界面**：`downloading = progress >= 0` 时两个按钮全禁用，协程一被打断就永远停在「下载中」，弹窗关不掉。现在下载任务可取消（点「取消下载」或直接关弹窗），协程内加 `ensureActive()` 及时中断，`finally` 里复位进度，接口超时也不再无限等待。
+
 ## [1.6.0] - 2026-11-30
 
 ### 新增
